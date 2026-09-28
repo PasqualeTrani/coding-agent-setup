@@ -1,0 +1,3 @@
+Plan a conservative, evidence-based cleanup of unused files and code. Check for indirect or dynamic references before marking anything unused.
+Include the command for the full test suite and make running it before and after cleanup explicit note any baseline failures. Keep changes small and exclude generated or vendored files unless their removal is clearly in scope. 
+Do not modify files until the plan is approved.
