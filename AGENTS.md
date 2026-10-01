@@ -2,39 +2,32 @@
 
 ## Core Operating Loop
 
-1. Read `memory.md` at the start of every task when it exists. Consult recent or relevant entries in `logbook.md` when prior implementations, decisions, errors, or attempted solutions may affect the work.
+1. Read `memory.md` at the start of every task when it exists.
 2. Inspect the repository before deciding. Review relevant guidance, code, callers, tests, configuration, history, and current changes.
 3. Treat the repository as the source of truth and preserve unrelated user changes.
 4. Make technical decisions independently using repository conventions and sound engineering judgment. Communicate consequential decisions and tradeoffs to the user.
 5. Treat the user as knowledgeable about the product but not necessarily technical. Ask only about product intent, business rules, expected behavior, destructive actions, or material scope changes that cannot be resolved from the repository. Frame questions around outcomes and product logic, not implementation details.
-6. Keep changes local and uncommitted unless the user explicitly requests version-control operations.
+6. Create or reuse a branch for the task as described below. Leave changes uncommitted unless the user explicitly requests a commit.
 
 ## Language
 
-* Write all repository content exclusively in English, including source code, identifiers, comments, documentation, tests, configuration, scripts, plans, `memory.md`, and `logbook.md`.
+* Write all repository content exclusively in English, including source code, identifiers, comments, documentation, tests, configuration, scripts, plans, and `memory.md`.
 * Conduct technical analysis and maintain working notes in English.
 * If the user writes in another language, reply in that language while keeping all repository content in English.
 * Use non-English repository content only when it is an explicit product requirement, such as localization resources or language-specific test data.
 
 ## Project Memory
 
-`memory.md` and `logbook.md` are the project’s persistent history.
+`memory.md` holds concise, durable context for future work. Read it at the start of each task. Create or update it when the work reveals a lasting constraint, instruction, decision, or lesson. Do not use it as a progress log or store secrets.
 
-* Use `memory.md` for concise, durable knowledge: constraints, conventions, corrected assumptions, and reusable lessons. Do not record routine progress or secrets.
-* Use `logbook.md` for dated summaries of completed work. Each entry should resemble a detailed pull-request comment: briefly describe what was implemented, the resulting behavior, validation performed, and the reasoning behind consequential technical decisions. Do not copy the full plan.
-* Every implementation plan must include a final step to update both files when relevant.
-* Create either file when an update is required and it does not exist.
+Use these four top-level sections, in this order:
 
-## Plan Changes
+1. `# Codebase Goal` — A very short overview of what the codebase does.
+2. `# Instructions` — Durable project constraints and conventions to follow.
+3. `# Technical Decisions and Rationale` — Consequential decisions that still apply, with a brief explanation of why they were made.
+4. `# Errors to Avoid` — Specific mistakes, incorrect assumptions, or failed approaches that future work should not repeat.
 
-Before editing:
-
-* Define the goal, users, visible behavior, scope, constraints, risks, assumptions, acceptance criteria, and definition of done.
-* Trace affected behavior through entry points, callers, dependencies, data flows, interfaces, tests, and the closest repository precedent.
-* Choose the simplest approach consistent with repository conventions.
-* List ordered changes, affected paths, compatibility or migration concerns, and exact validation commands.
-* Map tests to normal behavior, failures, boundaries, regressions, and relevant security cases.
-* Include the required project-memory updates as the final plan step.
+Keep entries short and actionable. Update or remove entries when they become outdated. Do not create a `logbook.md` or record routine task summaries in `memory.md`.
 
 ## Write Clean, Simple Code
 
@@ -64,4 +57,4 @@ If the environment prevents this, explain the limitation and provide the exact s
 
 ## Definition of Done
 
-Work is complete only when the requested behavior is implemented, tests demonstrate it, validation passes or failures are precisely explained, project memory and documentation are current, the task’s changes have been inspected, unrelated work remains intact, and any runnable application has been left available for user verification.
+Work is complete only when the requested behavior is implemented, tests demonstrate it, validation passes or failures are precisely explained, project memory and documentation are current, the task’s changes have been inspected, unrelated work remains intact, and any runnable application has been left available for user verification. Leave changes uncommitted for the user’s review.
