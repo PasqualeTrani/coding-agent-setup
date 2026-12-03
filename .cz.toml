@@ -1,0 +1,8 @@
+[tool.commitizen]
+name = "cz_conventional_commits"
+allowed_prefixes = []
+allow_abort = false
+version = "0.0.0"
+version_scheme = "semver2"
+tag_format = "v$version"
+prerelease_offset = 1

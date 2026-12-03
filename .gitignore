@@ -1,0 +1,5 @@
+/.env
+/.venv
+/.starter-tools
+__pycache__/
+.vscode/

@@ -1,0 +1,34 @@
+config_version = "0"
+cli_version = "0.674.0"
+exclude_patterns = []
+test_patterns = [
+  "**/test/**", "**/tests/**", "**/spec/**", "**/__tests__/**",
+  "**/test_*.*", "**/*_test.*", "**/*.test.*",
+  "**/spec_*.*", "**/*_spec.*", "**/*.spec.*",
+]
+
+[[source]]
+name = "default"
+default = true
+
+[[plugin]]
+name = "gitleaks"
+version = "8.29.1"
+
+# Include extensionless files in the secret scan.
+[file_types.ALL]
+globs = ["*"]
+
+[[plugin]]
+name = "yamllint"
+version = "1.37.1"
+
+[[plugin]]
+name = "markdownlint"
+version = "0.46.0"
+
+[smells]
+function_complexity.threshold = 15
+file_complexity.threshold = 50
+identical_code.threshold = 12
+similar_code.threshold = 12

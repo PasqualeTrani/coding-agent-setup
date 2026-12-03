@@ -1,0 +1,40 @@
+minimum_pre_commit_version: "4.7.0"
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-toml
+
+  - repo: local
+    hooks:
+      - id: qlty-fmt
+        name: Format staged Markdown
+        entry: .starter-tools/bin/qlty fmt --no-progress --
+        language: system
+        types: [markdown]
+        require_serial: true
+
+      - id: qlty-check
+        name: Check staged files for credentials, YAML and Markdown issues
+        entry: .starter-tools/bin/qlty check --no-fix --no-formatters --fail-level note --no-progress --
+        language: system
+        types: [file]
+        require_serial: true
+
+      - id: qlty-smells
+        name: Check application complexity and duplication
+        entry: .starter-tools/bin/python scripts/check_smells.py
+        language: system
+        types: [text]
+        require_serial: true
+        verbose: true
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.20.1
+    hooks:
+      - id: commitizen
+        args: [--commit-msg-file]
+        stages: [commit-msg]
