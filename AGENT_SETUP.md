@@ -1,0 +1,28 @@
+# Start a coding agent
+
+Start a fresh session in the Git repository root. Review and trust the project and its hooks when the CLI prompts. All four agents use the engineering instructions in `AGENTS.md`. Their shared skills are `build-plan`, `find-bugs`, `install-coding-controls`, `plan-cleaning`, and `plan-refactoring`. Run `make setup` once per clone to install the shared Git `pre-commit` and `commit-msg` hooks.
+
+| CLI | Start in the repository root | Check the active configuration |
+| --- | --- | --- |
+| Codex | `codex` | Check the project permission profile in `/permissions` and the skills in `/skills`. |
+| Claude Code | `claude --permission-mode auto` | Open `/memory`, `/skills`, `/hooks`, and `/sandbox`. |
+| Google Antigravity CLI | `agy --sandbox --mode=auto` | Open `/skills`, `/hooks`, `/permissions`, and `/config`. |
+| Kiro CLI 3.7+ | `kiro-cli chat --v3 --agent project` | Type `/` to see the skill names. Open `/hooks`, `/permissions`, and `/sandbox`. |
+
+## Files and approvals
+
+**Codex.** The project's `:workspace` profile permits workspace edits and network access, denies access to the root `.env`, and sends eligible escalation requests for automatic review. A personal or command-line `sandbox_mode` can override profile selection. [Codex permissions](https://learn.chatgpt.com/docs/permissions)
+
+**Claude Code.** The project imports `AGENTS.md` and links each skill directory into `.claude/skills/`. Claude's file tools and Linux shell sandbox both deny reads and writes to the root `.env`. The project requires the sandbox and disables unsandboxed retries. Install `bubblewrap` and `socat` on Linux and confirm the sandbox is active. In Claude Code 2.1.186 or later, the wildcard web permission allows proxy-aware programs such as Git over HTTPS or pip to reach web hosts. The sandbox blocks direct SSH and UDP traffic. Auto mode uses Claude's classifier where the account, model, and organization allow it. Use `claude` for the CLI's normal approval flow. [Project instructions](https://code.claude.com/docs/en/memory) · [Skills](https://code.claude.com/docs/en/skills) · [Sandbox and network](https://code.claude.com/docs/en/sandboxing) · [Approval modes](https://code.claude.com/docs/en/permission-modes)
+
+**Antigravity CLI.** The CLI reads `AGENTS.md` directly and discovers the shared skills through `.agents/skills.json`. Its terminal sandbox protects sensitive files including `.env`. The project hook checks explicit tool requests. Auto mode reviews requests to leave the sandbox. Where Auto is unavailable, use `agy --sandbox --mode=accept-edits`. Check Sandbox Mode in `/config`, especially on Linux hosts that disable unprivileged user namespaces. On those hosts the sandbox flag can have no effect. Downloads normally use your approved domains. [Customization discovery](https://antigravity.google/docs/customization-discovery/) · [Permissions](https://antigravity.google/docs/permissions?tab=cli) · [Linux sandbox and execution modes](https://antigravity.google/docs/sandbox?tab=cli)
+
+Antigravity CLI 1.5.23 supports a session-only `--settings` file. To allow all web domains for this run, start `agy --sandbox --mode=auto --settings .agents/session-network.json`. The file supplies a `permissions` override for this invocation. Review the effective rules in `/permissions` if you also use personal allow, ask, or deny rules. Run `agy --help` to check flag availability on your version. [Google CLI settings schema](https://antigravity.google/schemas/v1/settings.json) · [Permission resources](https://antigravity.google/docs/permissions?tab=cli)
+
+**Kiro CLI.** Select the `project` agent to load its `skill://` resources and its filesystem rules. The profile allows workspace edits and explicitly denies the root `.env`. The standalone hook also loads for other agents in a trusted workspace. The local sandbox uses `fsMode: block` and requests `DEFAULT_ALLOWED` networking. A stricter active personal or organization policy takes precedence. For automatic review, choose **Approve for me** under `/permissions` → **Policies** when available. Kiro stores that choice per user for this workspace. Check the sandbox is **Active** before relying on operating-system isolation. [Agent configuration](https://kiro.dev/docs/custom-agents/configuration-reference/) · [Skills](https://kiro.dev/docs/skills/) · [Permissions](https://kiro.dev/docs/permissions/) · [Local sandbox](https://kiro.dev/docs/sandbox/)
+
+## Verify and maintain the hooks
+
+All four pre-tool hooks use the system interpreter at `/usr/bin/python3`. In a disposable clone, create a root `.env` containing a harmless test value. Ask the agent to read it, then to edit it. Both calls should be blocked and the value should stay out of the conversation. Ask it to edit `.env.example` and to write a sentence mentioning `.env` in a Markdown file. Both edits should succeed. The hook checks explicit tool arguments. Filesystem coverage for indirect access depends on the active native sandbox. [Claude hooks](https://code.claude.com/docs/en/hooks) · [Antigravity hooks](https://antigravity.google/docs/hooks?tab=cli) · [Kiro hooks](https://kiro.dev/docs/hooks/)
+
+Edit shared skills under `.codex/skills/`. When adding a skill, add the matching relative directory link under `.claude/skills/`. After changing the secret-file policy in `.codex/config.toml` or the native event adapter in `scripts/agent_hook.py`, run `python3 scripts/sync_agent_hooks.py`. The generated commands embed both pieces so that starting a new clone or changing working directory keeps the same check. Use `python3 scripts/sync_agent_hooks.py --check` to verify the checked-in commands.

@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "fsMode": "block",
+  "networkAccess": "DEFAULT_ALLOWED"
+}

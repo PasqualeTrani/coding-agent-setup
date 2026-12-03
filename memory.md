@@ -10,6 +10,8 @@ Provide a reusable Linux starter for agent-assisted Git projects.
 # Technical Decisions and Rationale
 
 - A single `make setup` backs the installation skill so any coding agent or developer can run it.
+- Keep shared skills under `.codex/skills/`. Claude links to each skill, Antigravity scans the directory, and the Kiro `project` agent loads it as skill resources.
+- Generate native hook commands from the Codex policy and the event adapter with `python3 scripts/sync_agent_hooks.py`. Embedding them binds the reviewed commands to their contents across working directories.
 - The ignored `.starter-tools/` environment keeps hook and release dependencies separate from the application's environment.
 - Publish the destination branch and matching release tag atomically. Keep recovery information until cleanup succeeds.
 

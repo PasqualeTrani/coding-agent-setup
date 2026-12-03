@@ -1,0 +1,12 @@
+{
+  "name": "project",
+  "description": "Work in this repository using its engineering workflow and shared skills.",
+  "tools": ["*"],
+  "resources": ["file://AGENTS.md", "skill://.codex/skills/*/SKILL.md"],
+  "permissions": {
+    "rules": [
+      { "capability": "filesystem", "match": ["./.env"], "effect": "deny" },
+      { "capability": "filesystem", "match": ["./**"], "effect": "allow" }
+    ]
+  }
+}

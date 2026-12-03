@@ -1,6 +1,6 @@
 # Coding agent starter
 
-A Linux Git starter with shared agent instructions, a Codex configuration and local commit checks. GNU Make provides the developer's branch and release commands.
+A Linux Git starter for Codex, Claude Code, Google Antigravity CLI, and Kiro CLI. The four agents share project instructions, skills, and local commit checks. GNU Make provides the developer's branch and release commands.
 
 ## Start a project
 
@@ -12,7 +12,7 @@ The skill copies the shared tools, including `scripts/`, which implements the Ma
 
 GitHub's **Use this template** provides a full copy of the default branch, including those three items. To use that workflow, enable **Settings → Template repository**, create the project from the default branch, clone it, and run `make setup`. A private template works for accounts with read access. [GitHub template guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template)
 
-For Codex, start a session at the project root after copying the files and trust the project and its hook when prompted. The `project` permission profile allows workspace edits and network access, routes eligible approvals to automatic review, and denies access to the root `.env` file. Check for a legacy `sandbox_mode` in your personal configuration or launch options if Codex selects a different sandbox. [Codex permissions](https://learn.chatgpt.com/docs/permissions)
+After copying the files, start your agent at the project root. The setup guide ships with every new project and covers launch commands, skill discovery, approval modes, and secret-file protection. [Agent setup guide](AGENT_SETUP.md)
 
 ## Local setup
 
@@ -22,7 +22,7 @@ Run once per clone from the repository root.
 make setup
 ```
 
-Use Linux on x86-64 or ARM64 with Git, GNU Make, Python 3.11 or newer, and either `uv` or Python's `venv` and `pip` support. The Codex secret-file hook uses the system interpreter at `/usr/bin/python3`. On Debian or Ubuntu with a suitable Python, the base packages are `git make python3 python3-venv`. The initial installation needs network access.
+Use Linux on x86-64 or ARM64 with Git, GNU Make, Python 3.11 or newer, and either `uv` or Python's `venv` and `pip` support. The agent secret-file hooks use the system interpreter at `/usr/bin/python3`. On Debian or Ubuntu with a suitable Python, the base packages are `git make python3 python3-venv`. The initial installation needs network access.
 
 Setup installs pinned pre-commit, Commitizen and Qlty CLIs in the ignored `.starter-tools/` directory, verifies the Qlty release checksum, downloads the configured plugins, and registers the `pre-commit` and `commit-msg` hooks. Git finds the tools from a fresh shell. Rerun the same command after changing a tool pin or after an interrupted installation.
 
