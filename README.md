@@ -37,8 +37,17 @@ The release commands use a writable `origin` remote with atomic push support. In
 | Command | Result |
 | --- | --- |
 | `make new_branch feat/search` | Create and switch to a work branch from the current local tip of `main`, `quality`, or `development`. |
+| `make new_worktree feat/search` | Create the work branch in a linked checkout under `../worktrees/feat/search` and open a dedicated terminal there. |
 | `make commit-push` | Stage changes, prompt with Commitizen if a commit is needed, and push the current branch to `origin`. Supply `m="feat: add search"` to provide the message directly. |
-| `make integrate` or `make integrate main` | Merge the current work branch into `main`, update the version and changelog, and publish the stable tag. |
-| `make integrate quality` or `make integrate development` | Integrate into the named destination and publish a release candidate or alpha respectively. |
+| `make integrate` | Integrate into the branch recorded at creation. Branches without a recorded base default to `main`. |
+| `make integrate <destination>` | Specify `main`, `quality`, or `development` to publish a stable release, release candidate, or alpha respectively. |
 
 Create optional release branches from the project's `main` and push them to `origin` before their first use. Commitizen stores the version in `.cz.toml`, starting at `0.0.0`. Integration publishes the destination and its matching `v<version>` tag together, then removes the integrated work branch if it still points at the published work. If integration reports a conflict, resolve and stage it on the work branch, run `make commit-push`, then repeat the same integration command. Repeating an interrupted cleanup resumes the original release.
+
+### Parallel worktrees
+
+For example, from `dl_trading` on `quality`, run `make new_worktree backtest`. The new branch starts at the current commit, so commit the workflow scripts to the base branch before first use. Its files and staging area live in `../worktrees/backtest`, alongside the main clone. You can continue working in either checkout. Worktrees share Git history, refs, hooks, and the starter tools. Run `git worktree list` to see them.
+
+In the new terminal, edit and test your changes, then run `make commit-push` and `make integrate`. This publishes a release candidate to `quality` and advances the local destination by fast-forward. Finish pending changes in the destination checkout or reconcile a divergent local branch before retrying. Conflicts and failed releases leave the worktree available.
+
+Successful cleanup removes the integrated work branch and its managed checkout, **including ignored files** such as local databases and virtual environments. Keep files you want to retain outside that checkout. The dedicated Bash session exits when its `make integrate` succeeds and removes the worktree. On a headless system or if the terminal launcher fails, use the printed `cd` command in your own shell. Desktop launch uses `xdg-terminal-exec` or `x-terminal-emulator`.

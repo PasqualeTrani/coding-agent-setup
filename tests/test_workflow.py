@@ -23,11 +23,13 @@ class Workflow(unittest.TestCase):
         self.repo = root / "working clone"
         self.peer = root / "second clone"
         self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                    "DISPLAY": "", "WAYLAND_DISPLAY": "",
                     "GIT_AUTHOR_NAME": "Developer", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
                     "GIT_COMMITTER_NAME": "Developer", "GIT_COMMITTER_EMAIL": "dev@example.invalid"}
         self.git("init", "--bare", "-b", "main", self.origin, cwd=root)
         self.git("clone", self.origin, self.repo, cwd=root)
-        for name in (*CONFIG, "Makefile", "scripts/workflow.py", "scripts/workflow_git.py"):
+        for name in (*CONFIG, "Makefile", "scripts/workflow.py", "scripts/workflow_git.py",
+                     "scripts/workflow_worktree.py", "scripts/worktree.bash"):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, path)
@@ -169,7 +171,7 @@ class Workflow(unittest.TestCase):
                     (self.repo / "guide").write_text(f"Revision {number}\n")
                     self.make("commit-push", "m=docs: update guide")
                     tip = self.git("rev-parse", "HEAD")
-                    self.make("integrate", target)
+                    self.make("integrate")
                     self.assert_integration_merge("maintenance", target, base, tip)
                     tag = f"v0.0.1-{suffix}.{number}"
                     self.assertEqual(self.remote("rev-parse", tag), self.remote("rev-parse", target))
@@ -177,6 +179,8 @@ class Workflow(unittest.TestCase):
 
     def test_conflict_resolution_and_retry(self):
         self.work()
+        # Older work branches have no locally recorded base.
+        self.git("config", "--unset", "branch.feat/items.workflowBase")
         theirs = self.peer_commit("items", "other\n")
         self.git("push", cwd=self.peer)
         self.assertIn("Resolve conflicts", self.make("integrate", success=False))
@@ -284,3 +288,127 @@ class Workflow(unittest.TestCase):
         self.assertEqual("v0.0.1", self.remote("tag"))
         self.assertFalse(self.git("branch", "--list", "feat/items"))
         self.assertFalse(self.remote("branch", "--list", "feat/items"))
+
+    def test_parallel_worktrees_integrate_to_their_bases(self):
+        root = self.repo.parent / "worktrees"
+        self.git("push", "origin", "main:quality", "main:development")
+        for channel in ("main", "quality", "development"):
+            self.git("switch", channel)
+            name = f"feature/{channel}"
+            self.make("new_worktree", name)
+            tree = root / name
+            self.assertEqual(channel, self.git("branch", "--show-current"))
+            self.assertEqual(name, self.git("branch", "--show-current", cwd=tree))
+            self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "HEAD", cwd=tree))
+            (tree / channel).touch()
+            self.make("commit-push", "m=feat: add " + channel, cwd=tree)
+            (tree / ".venv").mkdir()
+            (tree / ".venv/local").touch()
+        for channel in ("main", "quality", "development"):
+            name = f"feature/{channel}"
+            tree = root / name
+            self.make("integrate", cwd=tree)
+            self.assertFalse(tree.exists())
+            self.assertFalse(self.git("branch", "--list", name))
+            self.assertFalse(self.remote("branch", "--list", name))
+            self.assertEqual(channel, self.remote("ls-tree", "--name-only", channel, channel))
+            self.assertEqual(self.remote("rev-parse", channel), self.git("rev-parse", channel))
+            self.assertEqual("development", self.git("branch", "--show-current"))
+        self.assertTrue((self.repo / "development").is_file())
+
+    def test_worktree_collisions_and_validation(self):
+        root = self.repo.parent / "worktrees"
+        (root / "occupied").mkdir(parents=True)
+        (root / "alias").symlink_to(self.peer, target_is_directory=True)
+        self.git("branch", "local-only")
+        self.git("push", "origin", "main:remote-only")
+        for name in ("occupied", "alias/nested", "../escape", "local-only", "remote-only", "main"):
+            self.make("new_worktree", name, success=False)
+        self.assertTrue((root / "occupied").is_dir())
+        self.assertFalse((self.peer / "nested").exists())
+        self.assertEqual(1, len(self.git("worktree", "list").splitlines()))
+        self.git("rm", "--cached", "scripts/worktree.bash")
+        self.git("commit", "-m", "test: simulate a pending workflow installation")
+        self.assertIn("Commit the worktree workflow", self.make("new_worktree", "topic", success=False))
+        self.assertFalse((root / "topic").exists())
+
+    def test_base_changes_during_release_prevent_publication(self):
+        self.make("new_worktree", "topic")
+        tree = self.repo.parent / "worktrees/topic"
+        (tree / "topic").touch()
+        self.make("commit-push", "m=feat: add topic", cwd=tree)
+        base = self.remote("rev-parse", "main")
+        self.hook(self.hooks / "commit-msg",
+                  'if grep -q "^chore(release):" "$1"; then touch ' + shlex.quote(str(self.repo / "draft")) + '; fi')
+        self.assertIn("Finish the changes on main", self.make("integrate", cwd=tree, success=False))
+        self.assertEqual(base, self.remote("rev-parse", "main"))
+        self.assertFalse(self.remote("tag"))
+        self.assertEqual("topic", self.git("branch", "--show-current", cwd=tree))
+
+    def test_terminal_stays_open_for_conflict_and_exits_after_integration(self):
+        root = self.repo.parent
+        args_file = root / "launcher-args"
+        self.hook(root / "xdg-terminal-exec", f'printf "%s\\0" "$@" > {shlex.quote(str(args_file))}')
+        self.env.update(DISPLAY=":test", PATH=str(root) + os.pathsep + self.env["PATH"])
+        self.git("push", "origin", "main:quality")
+        self.make("new_worktree", "feat/window")
+        tree = root / "worktrees/feat/window"
+        (tree / "items").write_text("mine\n")
+        self.make("commit-push", "m=feat: add items", cwd=tree)
+        self.peer_commit("items", "theirs\n")
+        self.git("push", "origin", "HEAD:quality", cwd=self.peer)
+
+        delimiter, *command = os.fsdecode(args_file.read_bytes()).split("\0")[:-1]
+        self.assertEqual("--", delimiter)
+        master, slave = pty.openpty()
+        try:
+            with subprocess.Popen(command, cwd=self.repo, stdin=slave, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, env={**self.env, "HOME": str(root),
+                                                                "TERM": "dumb"}) as shell:
+                try:
+                    os.write(master, b"make integrate quality\n"
+                                     b"echo resolved > items\ngit add items\n"
+                                     b"make commit-push 'm=fix: resolve items'\n"
+                                     b"make integrate quality\nexit 99\n")
+                    output, _ = shell.communicate(timeout=120)
+                    self.assertEqual(0, shell.returncode, output.decode())
+                    self.assertIn(b"Resolve conflicts", output)
+                finally:
+                    shell.kill()
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertFalse(tree.exists())
+        self.assertEqual("resolved", self.remote("show", "quality:items"))
+        self.assertEqual("main", self.git("branch", "--show-current"))
+
+    def test_worktree_base_checks_and_retry_after_detach(self):
+        self.git("push", "origin", "main:quality")
+        self.git("switch", "quality")
+        self.make("new_worktree", "topic")
+        tree = self.repo.parent / "worktrees/topic"
+        (tree / "topic").touch()
+        self.make("commit-push", "m=fix: add topic", cwd=tree)
+        (self.repo / "draft").touch()
+        self.make("integrate", cwd=tree, success=False)
+        self.assertFalse(self.remote("tag"))
+        self.git("add", "draft")
+        self.git("commit", "-m", "docs: add draft")
+        self.assertIn("Reconcile local quality", self.make("integrate", cwd=tree, success=False))
+        self.assertFalse(self.remote("tag"))
+        self.git("push")
+        self.git("worktree", "lock", tree)
+        self.assertIn("finish cleanup", self.make("integrate", cwd=tree, success=False))
+        release = self.remote("rev-parse", "quality")
+        self.assertEqual("", self.git("branch", "--show-current", cwd=tree))
+        self.git("worktree", "unlock", tree)
+        # A checkout hook can create new work after the initial cleanliness check.
+        self.git("config", "status.showUntrackedFiles", "no")
+        self.hook(self.hooks / "post-checkout", "touch late-draft")
+        self.make("integrate", cwd=tree, success=False)
+        self.assertTrue((tree / "late-draft").is_file())
+        (self.hooks / "post-checkout").unlink()
+        (tree / "late-draft").unlink()
+        self.make("integrate", cwd=tree)
+        self.assertEqual(release, self.remote("rev-parse", "quality"))
+        self.assertFalse(tree.exists())

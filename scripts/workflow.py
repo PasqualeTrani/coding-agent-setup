@@ -1,6 +1,6 @@
 """Git operations behind the repository's Make commands."""
 
-import fcntl
+from contextlib import ExitStack
 import json
 import os
 import subprocess
@@ -13,22 +13,11 @@ from pathlib import Path
 from commitizen.exceptions import ExitCode
 
 import workflow_git as git
+import workflow_worktree as worktree
 
 
 CHANNELS = {"main": None, "quality": "rc", "development": "alpha"}
 CZ = Path(".starter-tools/bin/cz").absolute()
-
-
-def new_branch(name):
-    if git.current_branch() not in CHANNELS:
-        raise SystemExit("Select main, quality or development before creating a work branch.")
-    if not name or name in CHANNELS or git.output("check-ref-format", "--branch", name) != name:
-        raise SystemExit("Supply a valid, available work branch name.")
-    ref = f"refs/heads/{name}"
-    for existing in git.remote_refs("refs/heads/*"):
-        if ref == existing or ref.startswith(existing + "/") or existing.startswith(ref + "/"):
-            raise SystemExit(f"The name {name} is already in use on origin.")
-    git.run("switch", "--no-track", "-c", name)
 
 
 def commit_push():
@@ -54,29 +43,6 @@ def commit_push():
 def require_clean():
     if git.dirty() or git.path("MERGE_HEAD").exists():
         raise SystemExit("Finish the local changes with make commit-push before integrating.")
-
-
-def fetch_destination(target):
-    ref = f"refs/remotes/origin/{target}"
-    git.run("fetch", "--tags", "origin", f"+refs/heads/{target}:{ref}")
-    return git.output("rev-parse", ref)
-
-
-def merge_destination(source, target, base):
-    if git.is_ancestor("HEAD", base):
-        raise SystemExit(f"{source} has no new commits to integrate into {target}.")
-    try:
-        git.run("merge", "--ff", "--no-commit", "--no-autostash", "--no-overwrite-ignore", base)
-    except subprocess.CalledProcessError:
-        if git.output("ls-files", "--unmerged"):
-            raise SystemExit(f"Resolve conflicts on {source}, git add each resolution, run "
-                             f"make commit-push, then make integrate {target}.") from None
-        raise
-    if git.path("MERGE_HEAD").exists():
-        git.run("commit", "-m", f"chore: merge {target} into {source}")
-    tip = git.output("rev-parse", "HEAD")
-    git.run("push", "--no-follow-tags", "origin", f"{tip}:refs/heads/{source}")
-    return tip
 
 
 def configured_version(tree):
@@ -125,6 +91,8 @@ def publish(source, tip, target, base, journal):
             tag = bump_release(tree, target)
             commit = git.output("rev-parse", "HEAD", cwd=tree)
             release = Release(source, tip, target, commit, tag)
+            if git.path(worktree.MARKER).exists():
+                worktree.destination_checkout(target, base)
             # Record the intended transaction before contacting origin. A lost
             # response or interrupted cleanup can then be reconciled against Git.
             draft = journal.with_suffix(".tmp")
@@ -141,67 +109,77 @@ def publish(source, tip, target, base, journal):
             git.run("worktree", "remove", "--force", tree)
 
 
-def confirmed(release, destination):
-    tag = f"refs/tags/{release.tag}"
-    if git.remote_refs(tag).get(tag) == release.commit:
-        if git.is_ancestor(release.commit, destination):
-            return True
-        raise SystemExit(f"Origin's {release.tag} is outside {release.target}. Inspect its history.")
-    if git.is_ancestor(release.commit, destination):
-        raise SystemExit(f"Origin's {release.target} contains the release but its tag differs.")
-    return False
-
-
 def finish(release, destination, journal):
     require_clean()
     try:
-        git.select_destination(release.target, destination)
-        git.delete_work_branch(release.source, release.tip)
+        if git.path(worktree.MARKER).exists():
+            worktree.finish(release, destination)
+        else:
+            git.select_destination(release.target, destination)
+            if git.delete_remote_branch(release.source, release.tip):
+                git.delete_local_branch(release.source, release.tip)
     except (subprocess.CalledProcessError, OSError):
         print(f"Origin confirmed {release.tag}. Rerun make integrate {release.target} to finish cleanup.",
               file=sys.stderr)
         raise
-    journal.unlink()
+    journal.unlink(missing_ok=True)
     print(f"Integrated {release.source} into {release.target} as {release.tag}.")
 
 
-def integrate(target):
+def integration_target(target, pending, source):
+    if not target:
+        target = pending.target if pending else git.recorded_base(source)
     if target not in CHANNELS:
         raise SystemExit("Choose main, quality or development as the integration destination.")
-    destination = fetch_destination(target)
-    require_clean()
-    source = git.current_branch()
+    return target
+
+
+def integrate(target):
     journal = git.path("workflow-release.json")
-    if journal.exists():
-        pending = Release(**json.loads(journal.read_text()))
+    pending = Release(**json.loads(journal.read_text())) if journal.exists() else None
+    marker = git.path(worktree.MARKER)
+    managed = marker.read_text() if marker.is_file() else None
+    source = worktree.integration_source(managed, pending)
+    target = integration_target(target, pending, source)
+    destination = git.fetch_destination(target)
+    require_clean()
+    if pending:
         if target != pending.target or source not in (pending.source, pending.target):
             raise SystemExit(f"Resume make integrate {pending.target} from {pending.source} or {pending.target}.")
-        if confirmed(pending, destination):
+        if git.release_confirmed(pending, destination):
             finish(pending, destination, journal)
             return
         journal.unlink()  # The atomic publication did not reach origin.
     if source in CHANNELS:
         raise SystemExit("Select a work branch before integrating.")
+    if managed:
+        worktree.destination_checkout(target, destination)
     git.require_hooks()
-    tip = merge_destination(source, target, destination)
+    tip = git.merge_destination(source, target, destination)
     release = publish(source, tip, target, destination, journal)
-    destination = fetch_destination(target)
-    if not confirmed(release, destination):
+    destination = git.fetch_destination(target)
+    if not git.release_confirmed(release, destination):
         raise SystemExit("Origin did not confirm the release. Rerun the same integration command.")
     finish(release, destination, journal)
 
 
 def main():
     command, *args = sys.argv[1:]
-    # Serialize Make commands sharing this checkout and its recovery journal.
-    with git.path("workflow.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    # Serialize branch changes across linked checkouts. Commits in independent
+    # worktrees can still run concurrently, including interactive prompts.
+    with ExitStack() as locks:
+        if command != "commit-push":
+            common = Path(git.output("rev-parse", "--path-format=absolute", "--git-common-dir"))
+            locks.enter_context(git.locked(common / "workflow-branches.lock"))
+        locks.enter_context(git.locked(git.path("workflow.lock")))
         if command == "new_branch":
-            new_branch(args[0])
+            git.create_branch(args[0], git.starting_branch(args[0], CHANNELS))
+        elif command == "new_worktree":
+            worktree.create(args[0], git.starting_branch(args[0], CHANNELS))
         elif command == "commit-push":
             commit_push()
         elif command == "integrate":
-            integrate(args[0] or "main")
+            integrate(args[0])
 
 
 if __name__ == "__main__":

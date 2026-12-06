@@ -12,7 +12,7 @@ ifneq ($(word 3,$(MAKECMDGOALS)),)
 $(error Use one workflow command and at most one branch name)
 endif
 
-ifneq ($(filter new_branch integrate,$(command)),)
+ifneq ($(filter new_branch new_worktree integrate,$(command)),)
 .PHONY: $(command)
 $(command):
 	@.starter-tools/bin/python scripts/workflow.py $@ "$$WORKFLOW_BRANCH"
@@ -22,11 +22,11 @@ $(command):
 .DEFAULT: ; @:
 else
 ifneq ($(WORKFLOW_BRANCH),)
-$(error Only new_branch and integrate accept a branch argument)
+$(error Only new_branch, new_worktree and integrate accept a branch argument)
 endif
 .PHONY: help setup commit-push
 help:
-	@printf '%s\n' 'make setup' 'make new_branch <name>' 'make commit-push [m="type: message"]' 'make integrate [main|quality|development]'
+	@printf '%s\n' 'make setup' 'make new_branch <name>' 'make new_worktree <name>' 'make commit-push [m="type: message"]' 'make integrate [main|quality|development] (defaults to the starting branch)'
 
 setup:
 	@python3 scripts/setup.py

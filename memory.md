@@ -14,6 +14,7 @@ Provide a reusable Linux starter for agent-assisted Git projects.
 - Generate native hook commands from the Codex policy and the event adapter with `python3 scripts/sync_agent_hooks.py`. Embedding them binds the reviewed commands to their contents across working directories.
 - The ignored `.starter-tools/` environment keeps hook and release dependencies separate from the application's environment.
 - Publish the destination branch and matching release tag atomically. Keep recovery information until cleanup succeeds.
+- Both creation commands record the local base separately from upstream tracking. Successful integration removes a managed development worktree together with its ignored files.
 
 # Errors to Avoid
 
